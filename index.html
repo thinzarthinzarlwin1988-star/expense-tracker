@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense Tracker (Monthly & Categories)</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f3f4f6; color: #111827; padding: 16px; }
+    .app { max-width: 720px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.06); }
+    h1 { margin: 0 0 14px; font-size: 1.05rem; line-height: 1.35; }
+    h2 { margin: 0 0 10px; font-size: 0.92rem; color: #374151; }
+    .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; min-width: 0; }
+    .card span { display: block; font-size: 0.78rem; color: #6b7280; white-space: nowrap; }
+    .card strong { font-size: 1.02rem; margin-top: 4px; display: block; overflow-wrap: anywhere; }
+    .income { color: #059669; }
+    .expense { color: #dc2626; }
+    .box { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .item-btn { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left; width: 100%; }
+    .item-btn:hover, .item-btn.active { border-color: #2563eb; background: #eff6ff; }
+    .item-name { font-size: 0.85rem; font-weight: 600; color: #1f2937; }
+    .item-totals { font-size: 0.78rem; text-align: right; }
+    form { display: grid; grid-template-columns: 1.4fr 110px 130px 130px 105px auto; gap: 8px; margin-bottom: 14px; }
+    .filters { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .filters-label { grid-column: 1 / -1; font-size: 0.88rem; color: #4b5563; }
+    .backup-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    input, select, button { padding: 10px 10px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 0.9rem; background: #fff; width: 100%; }
+    button.primary { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.primary:hover { background: #1d4ed8; }
+    button.secondary { background: #f9fafb; color: #111827; border: 1px solid #d1d5db; cursor: pointer; font-weight: 600; }
+    button.secondary:hover { background: #e5e7eb; }
+    .status-msg { font-size: 0.84rem; color: #059669; margin: -6px 0 12px; min-height: 18px; }
+    .status-msg.error { color: #dc2626; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 8px; border-bottom: 1px solid #e5e7eb; }
+    .left { display: flex; flex-direction: column; gap: 4px; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .badge { display: inline-block; font-size: 0.74rem; background: #eef2ff; color: #3730a3; padding: 2px 8px; border-radius: 999px; }
+    .date-tag { font-size: 0.74rem; color: #6b7280; }
+    .meta { display: flex; gap: 10px; align-items: center; flex-shrink: 0; }
+    .del { background: transparent; color: #ef4444; border: none; cursor: pointer; padding: 4px 6px; font-size: 0.82rem; width: auto; }
+    .del:hover { background: #fee2e2; }
+    .empty { text-align: center; color: #6b7280; padding: 14px 10px; font-size: 0.88rem; grid-column: 1 / -1; }
+    @media (max-width: 680px) {
+      body { padding: 10px; }
+      .app { padding: 14px; }
+      form { grid-template-columns: 1fr; }
+      .filters { grid-template-columns: 1fr 1fr; }
+      .backup-bar { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Expense Tracker (လအလိုက် / Category)</h1>
+
+    <div class="summary">
+      <div class="card"><span>လက်ကျန်</span><strong id="balance">0</strong></div>
+      <div class="card"><span>ဝင်ငွေ</span><strong id="total-income" class="income">0</strong></div>
+      <div class="card"><span>ထွက်ငွေ</span><strong id="total-expense" class="expense">0</strong></div>
+    </div>
+
+    <div class="box">
+      <h2>လအလိုက် စုစုပေါင်း</h2>
+      <div id="monthly-breakdown" class="grid-2"></div>
+    </div>
+
+    <div class="box">
+      <h2>Category အလိုက် စုစုပေါင်း</h2>
+      <div id="category-breakdown" class="grid-2"></div>
+    </div>
+
+    <form id="tx-form">
+      <input type="text" id="title" placeholder="အကြောင်းအရာ (ဥပမာ - လစာ၊ ထမင်း)" required />
+      <input type="number" id="amount" placeholder="ပမာဏ" min="1" step="any" required />
+      <input type="date" id="date" required />
+      <select id="category">
+        <option value="အစားအသောက်">အစားအသောက်</option>
+        <option value="ခရီးစဉ်">ခရီးစဉ်</option>
+        <option value="ဘေလ်">ဘေလ်</option>
+        <option value="ဈေးဝယ်">ဈေးဝယ်</option>
+        <option value="လစာ/ဝင်ငွေ">လစာ/ဝင်ငွေ</option>
+        <option value="အခြား">အခြား</option>
+      </select>
+      <select id="type">
+        <option value="expense">ထွက်ငွေ</option>
+        <option value="income">ဝင်ငွေ</option>
+      </select>
+      <button class="primary" type="submit">ထည့်မယ်</button>
+    </form>
+
+    <div class="filters">
+      <span class="filters-label">စစ်ထုတ်ရန် -</span>
+      <select id="filter-month">
+        <option value="all">လအားလုံး</option>
+      </select>
+      <select id="filter-type">
+        <option value="all">အားလုံး (Type)</option>
+        <option value="income">ဝင်ငွေသာ</option>
+        <option value="expense">ထွက်ငွေသာ</option>
+      </select>
+      <select id="filter-category">
+        <option value="all">Category အားလုံး</option>
+        <option value="အစားအသောက်">အစားအသောက်</option>
+        <option value="ခရီးစဉ်">ခရီးစဉ်</option>
+        <option value="ဘေလ်">ဘေလ်</option>
+        <option value="ဈေးဝယ်">ဈေးဝယ်</option>
+        <option value="လစာ/ဝင်ငွေ">လစာ/ဝင်ငွေ</option>
+        <option value="အခြား">အခြား</option>
+      </select>
+    </div>
+
+    <div class="backup-bar">
+      <button type="button" class="secondary" id="export-json-btn">JSON Backup</button>
+      <button type="button" class="secondary" id="restore-json-btn">JSON Restore</button>
+      <button type="button" class="secondary" id="export-csv-btn">CSV Export</button>
+      <input type="file" id="restore-file-input" accept=".json,application/json" style="display:none;" />
+    </div>
+    <div id="status-msg" class="status-msg"></div>
+
+    <ul id="tx-list"></ul>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "simple_expense_tracker_v4";
+    let transactions = [];
+    try {
+      transactions = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      if (!Array.isArray(transactions)) transactions = [];
+    } catch (_) {
+      transactions = [];
+    }
+
+    const form = document.getElementById("tx-form");
+    const titleEl = document.getElementById("title");
+    const amountEl = document.getElementById("amount");
+    const dateEl = document.getElementById("date");
+    const categoryEl = document.getElementById("category");
+    const typeEl = document.getElementById("type");
+    const filterMonthEl = document.getElementById("filter-month");
+    const filterTypeEl = document.getElementById("filter-type");
+    const filterCategoryEl = document.getElementById("filter-category");
+    const monthlyEl = document.getElementById("monthly-breakdown");
+    const breakdownEl = document.getElementById("category-breakdown");
+    const listEl = document.getElementById("tx-list");
+    const statusMsgEl = document.getElementById("status-msg");
+    const exportJsonBtn = document.getElementById("export-json-btn");
+    const restoreJsonBtn = document.getElementById("restore-json-btn");
+    const exportCsvBtn = document.getElementById("export-csv-btn");
+    const restoreFileInput = document.getElementById("restore-file-input");
+
+    function setStatus(msg, isError = false) {
+      statusMsgEl.textContent = msg;
+      statusMsgEl.classList.toggle("error", isError);
+    }
+
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    dateEl.value = todayISO();
+
+    function getMonthKey(tx) {
+      return (tx.date && tx.date.length >= 7) ? tx.date.slice(0, 7) : todayISO().slice(0, 7);
+    }
+
+    function formatNum(n) {
+      return Number(n || 0).toLocaleString();
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvEscape(val) {
+      const str = String(val ?? "");
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+
+    function exportJSON() {
+      const payload = {
+        app: "expense-tracker",
+        version: 4,
+        exportedAt: new Date().toISOString(),
+        transactions
+      };
+      downloadFile(
+        JSON.stringify(payload, null, 2),
+        `expense-tracker-backup-${todayISO()}.json`,
+        "application/json"
+      );
+      setStatus(`JSON Backup ထုတ်ပြီးပါပြီ (${transactions.length} ခု)။`);
+    }
+
+    function exportCSV() {
+      const headers = ["Date", "Title", "Category", "Type", "Amount"];
+      const rows = transactions.map((tx) => [
+        csvEscape(tx.date || getMonthKey(tx)),
+        csvEscape(tx.title || ""),
+        csvEscape(tx.category || "အခြား"),
+        csvEscape(tx.type === "income" ? "income" : "expense"),
+        csvEscape(Number(tx.amount) || 0)
+      ].join(","));
+      const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      downloadFile(
+        csvContent,
+        `expense-tracker-${todayISO()}.csv`,
+        "text/csv;charset=utf-8;"
+      );
+      setStatus(`CSV Export ထုတ်ပြီးပါပြီ (${transactions.length} ခု)။`);
+    }
+
+    function normalizeImportedTx(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      const amount = Number(raw.amount);
+      if (!Number.isFinite(amount) || amount <= 0) return null;
+      const type = raw.type === "income" ? "income" : "expense";
+      const date = (typeof raw.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.date))
+        ? raw.date
+        : todayISO();
+      const title = String(raw.title || "").trim();
+      if (!title) return null;
+      const category = String(raw.category || "အခြား").trim() || "အခြား";
+      const id = String(raw.id || `${date}-${title}-${type}-${amount}`);
+      return { id, title, amount, date, category, type };
+    }
+
+    function restoreFromJSONFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ""));
+          const rawList = Array.isArray(parsed)
+            ? parsed
+            : (parsed && Array.isArray(parsed.transactions) ? parsed.transactions : null);
+
+          if (!rawList) {
+            setStatus("မှန်ကန်တဲ့ JSON Backup ဖိုင် မဟုတ်ပါ။", true);
+            return;
+          }
+
+          const existingIds = new Set(transactions.map((t) => String(t.id)));
+          let addedCount = 0;
+
+          rawList.forEach((item) => {
+            const norm = normalizeImportedTx(item);
+            if (!norm) return;
+            if (!existingIds.has(norm.id)) {
+              existingIds.add(norm.id);
+              transactions.push(norm);
+              addedCount += 1;
+            }
+          });
+
+          transactions.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+          render();
+          setStatus(`Restore ပြီးပါပြီ — အသစ် ${addedCount} ခု ထပ်ပေါင်းလိုက်ပါတယ်။`);
+        } catch (_) {
+          setStatus("JSON ဖိုင်ကို ဖတ်မရပါ။ ဖိုင်ပျက်နေနိုင်ပါတယ်။", true);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function syncMonthOptions() {
+      const current = filterMonthEl.value;
+      const months = Array.from(new Set(transactions.map(getMonthKey))).sort().reverse();
+      filterMonthEl.innerHTML = `<option value="all">လအားလုံး</option>`;
+      months.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        filterMonthEl.appendChild(opt);
+      });
+      if (months.includes(current) || current === "all") {
+        filterMonthEl.value = current;
+      } else {
+        filterMonthEl.value = "all";
+      }
+    }
+
+    function renderMonthly() {
+      monthlyEl.innerHTML = "";
+      if (transactions.length === 0) {
+        monthlyEl.innerHTML = `<div class="empty">မှတ်တမ်းထည့်ပြီးရင် လအလိုက် တွက်ပြပါမယ်။</div>`;
+        return;
+      }
+
+      const byMonth = {};
+      transactions.forEach((tx) => {
+        const m = getMonthKey(tx);
+        if (!byMonth[m]) byMonth[m] = { income: 0, expense: 0 };
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === "income") byMonth[m].income += amt;
+        else byMonth[m].expense += amt;
+      });
+
+      Object.keys(byMonth).sort().reverse().forEach((m) => {
+        const sums = byMonth[m];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "item-btn" + (filterMonthEl.value === m ? " active" : "");
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "item-name";
+        nameSpan.textContent = m;
+
+        const totalsSpan = document.createElement("span");
+        totalsSpan.className = "item-totals";
+        totalsSpan.innerHTML = `<span class="income">+${formatNum(sums.income)}</span> / <span class="expense">-${formatNum(sums.expense)}</span>`;
+
+        btn.appendChild(nameSpan);
+        btn.appendChild(totalsSpan);
+        btn.addEventListener("click", () => {
+          filterMonthEl.value = filterMonthEl.value === m ? "all" : m;
+          render();
+        });
+        monthlyEl.appendChild(btn);
+      });
+    }
+
+    function renderBreakdown(sourceList) {
+      breakdownEl.innerHTML = "";
+      if (sourceList.length === 0) {
+        breakdownEl.innerHTML = `<div class="empty">ဒီလအတွက် မှတ်တမ်း မရှိသေးပါ။</div>`;
+        return;
+      }
+
+      const totalsByCat = {};
+      sourceList.forEach((tx) => {
+        const cat = tx.category || "အခြား";
+        if (!totalsByCat[cat]) totalsByCat[cat] = { income: 0, expense: 0 };
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === "income") totalsByCat[cat].income += amt;
+        else totalsByCat[cat].expense += amt;
+      });
+
+      Object.entries(totalsByCat).forEach(([cat, sums]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "item-btn" + (filterCategoryEl.value === cat ? " active" : "");
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "item-name";
+        nameSpan.textContent = cat;
+
+        const totalsSpan = document.createElement("span");
+        totalsSpan.className = "item-totals";
+
+        const parts = [];
+        if (sums.expense > 0) {
+          const e = document.createElement("span");
+          e.className = "expense";
+          e.textContent = "-" + formatNum(sums.expense);
+          parts.push(e);
+        }
+        if (sums.income > 0) {
+          const i = document.createElement("span");
+          i.className = "income";
+          i.textContent = "+" + formatNum(sums.income);
+          parts.push(i);
+        }
+        parts.forEach((el, idx) => {
+          if (idx > 0) totalsSpan.appendChild(document.createTextNode(" / "));
+          totalsSpan.appendChild(el);
+        });
+
+        btn.appendChild(nameSpan);
+        btn.appendChild(totalsSpan);
+        btn.addEventListener("click", () => {
+          filterCategoryEl.value = filterCategoryEl.value === cat ? "all" : cat;
+          render();
+        });
+        breakdownEl.appendChild(btn);
+      });
+    }
+
+    function render() {
+      syncMonthOptions();
+      renderMonthly();
+
+      const selectedMonth = filterMonthEl.value;
+      const selectedType = filterTypeEl.value;
+      const selectedCategory = filterCategoryEl.value;
+
+      const byMonthList = transactions.filter((tx) =>
+        selectedMonth === "all" || getMonthKey(tx) === selectedMonth
+      );
+
+      let income = 0;
+      let expense = 0;
+      byMonthList.forEach((tx) => {
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === "income") income += amt;
+        else expense += amt;
+      });
+
+      renderBreakdown(byMonthList);
+
+      const filtered = byMonthList.filter((tx) => {
+        const matchType = selectedType === "all" || tx.type === selectedType;
+        const txCat = tx.category || "အခြား";
+        const matchCat = selectedCategory === "all" || txCat === selectedCategory;
+        return matchType && matchCat;
+      });
+
+      listEl.innerHTML = "";
+      if (filtered.length === 0) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "ပြသရန် မှတ်တမ်း မရှိသေးပါ။";
+        listEl.appendChild(li);
+      } else {
+        filtered.forEach((tx) => {
+          const txCat = tx.category || "အခြား";
+          const li = document.createElement("li");
+
+          const left = document.createElement("div");
+          left.className = "left";
+
+          const titleSpan = document.createElement("span");
+          titleSpan.textContent = tx.title || "";
+
+          const badges = document.createElement("div");
+          badges.className = "badges";
+
+          const badge = document.createElement("span");
+          badge.className = "badge";
+          badge.textContent = txCat;
+
+          const dateTag = document.createElement("span");
+          dateTag.className = "date-tag";
+          dateTag.textContent = tx.date || getMonthKey(tx);
+
+          badges.appendChild(badge);
+          badges.appendChild(dateTag);
+          left.appendChild(titleSpan);
+          left.appendChild(badges);
+
+          const meta = document.createElement("div");
+          meta.className = "meta";
+
+          const amtStrong = document.createElement("strong");
+          amtStrong.className = tx.type === "income" ? "income" : "expense";
+          amtStrong.textContent = (tx.type === "income" ? "+" : "-") + formatNum(tx.amount);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "del";
+          delBtn.textContent = "ဖျက်";
+          delBtn.addEventListener("click", () => {
+            transactions = transactions.filter((t) => t.id !== tx.id);
+            render();
+            setStatus("မှတ်တမ်း ဖျက်ပြီးပါပြီ။");
+          });
+
+          meta.appendChild(amtStrong);
+          meta.appendChild(delBtn);
+
+          li.appendChild(left);
+          li.appendChild(meta);
+          listEl.appendChild(li);
+        });
+      }
+
+      document.getElementById("total-income").textContent = formatNum(income);
+      document.getElementById("total-expense").textContent = formatNum(expense);
+      document.getElementById("balance").textContent = formatNum(income - expense);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+      } catch (_) {}
+    }
+
+    exportJsonBtn.addEventListener("click", exportJSON);
+    exportCsvBtn.addEventListener("click", exportCSV);
+    restoreJsonBtn.addEventListener("click", () => restoreFileInput.click());
+    restoreFileInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) restoreFromJSONFile(file);
+      e.target.value = "";
+    });
+
+    filterMonthEl.addEventListener("change", render);
+    filterTypeEl.addEventListener("change", render);
+    filterCategoryEl.addEventListener("change", render);
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const amountVal = Number(amountEl.value);
+      if (!Number.isFinite(amountVal) || amountVal <= 0) return;
+
+      const currentDate = dateEl.value || todayISO();
+      const currentCategory = categoryEl.value;
+      const currentType = typeEl.value;
+
+      transactions.unshift({
+        id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 7),
+        title: titleEl.value.trim(),
+        amount: amountVal,
+        date: currentDate,
+        category: currentCategory,
+        type: currentType
+      });
+
+      form.reset();
+      dateEl.value = currentDate;
+      categoryEl.value = currentCategory;
+      typeEl.value = currentType;
+      render();
+      setStatus("မှတ်တမ်း ထည့်ပြီးပါပြီ။");
+    });
+
+    render();
+  </script>
+</body>
+</html>
